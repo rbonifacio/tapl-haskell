@@ -18,7 +18,7 @@ common warnings
 
 library
     import:           warnings
-    exposed-modules:  AST, TypeChecker
+    exposed-modules:  AST, Interpreter
     -- other-modules:
     -- other-extensions:
     build-depends:    base ^>=4.17.2.1, mtl
@@ -36,5 +36,4 @@ test-suite lambda-test
     build-depends:
         base ^>=4.17.2.1,
         lambda,
-        mtl,
         HUnit

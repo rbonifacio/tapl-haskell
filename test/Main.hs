@@ -1,184 +1,99 @@
 module Main (main) where
 
 import Test.HUnit
-import Control.Monad.State (evalStateT)
 import AST
-import TypeChecker
+import Interpreter
 
-run :: Expr -> Either String Type
-run e = evalStateT (checker e) []
+-- Values evaluate to themselves
+testEvalETrue :: Test
+testEvalETrue = TestCase $ assertEqual "eval ETrue = ETrue" ETrue (eval ETrue)
 
--- Bool literals
-testTrue :: Test
-testTrue = TestCase $ assertEqual "ETrue has type TBool" (Right TBool) (run ETrue)
+testEvalEFalse :: Test
+testEvalEFalse = TestCase $ assertEqual "eval EFalse = EFalse" EFalse (eval EFalse)
 
-testFalse :: Test
-testFalse = TestCase $ assertEqual "EFalse has type TBool" (Right TBool) (run EFalse)
+testEvalZero :: Test
+testEvalZero = TestCase $ assertEqual "eval Zero = Zero" Zero (eval Zero)
 
--- Nat literals
-testZero :: Test
-testZero = TestCase $ assertEqual "Zero has type TNat" (Right TNat) (run Zero)
+testEvalSuccZero :: Test
+testEvalSuccZero = TestCase $ assertEqual "eval (Succ Zero) = Succ Zero" (Succ Zero) (eval (Succ Zero))
 
-testSuccZero :: Test
-testSuccZero = TestCase $ assertEqual "Succ Zero has type TNat" (Right TNat) (run (Succ Zero))
+-- If expressions
+testEvalIfTrue :: Test
+testEvalIfTrue = TestCase $
+  assertEqual "if true then 0 else succ 0 => 0"
+    Zero
+    (eval (If ETrue Zero (Succ Zero)))
 
-testPredSuccZero :: Test
-testPredSuccZero = TestCase $ assertEqual "Pred (Succ Zero) has type TNat" (Right TNat) (run (Pred (Succ Zero)))
+testEvalIfFalse :: Test
+testEvalIfFalse = TestCase $
+  assertEqual "if false then 0 else succ 0 => succ 0"
+    (Succ Zero)
+    (eval (If EFalse Zero (Succ Zero)))
 
-testSuccNested :: Test
-testSuccNested = TestCase $ assertEqual "Succ (Succ Zero) has type TNat" (Right TNat) (run (Succ (Succ Zero)))
+testEvalIfNestedCond :: Test
+testEvalIfNestedCond = TestCase $
+  assertEqual "if (if true then true else false) then 0 else succ 0 => 0"
+    Zero
+    (eval (If (If ETrue ETrue EFalse) Zero (Succ Zero)))
+
+-- Pred
+testEvalPredZero :: Test
+testEvalPredZero = TestCase $
+  assertEqual "pred 0 => 0" Zero (eval (Pred Zero))
+
+testEvalPredSuccZero :: Test
+testEvalPredSuccZero = TestCase $
+  assertEqual "pred (succ 0) => 0" Zero (eval (Pred (Succ Zero)))
+
+testEvalPredSuccSuccZero :: Test
+testEvalPredSuccSuccZero = TestCase $
+  assertEqual "pred (succ (succ 0)) => succ 0"
+    (Succ Zero)
+    (eval (Pred (Succ (Succ Zero))))
 
 -- IsZero
-testIsZeroZero :: Test
-testIsZeroZero = TestCase $ assertEqual "IsZero Zero has type TBool" (Right TBool) (run (IsZero Zero))
+testEvalIsZeroZero :: Test
+testEvalIsZeroZero = TestCase $
+  assertEqual "iszero 0 => true" ETrue (eval (IsZero Zero))
 
-testIsZeroSucc :: Test
-testIsZeroSucc = TestCase $ assertEqual "IsZero (Succ Zero) has type TBool" (Right TBool) (run (IsZero (Succ Zero)))
+testEvalIsZeroSuccZero :: Test
+testEvalIsZeroSuccZero = TestCase $
+  assertEqual "iszero (succ 0) => false" EFalse (eval (IsZero (Succ Zero)))
 
--- If expressions (well-typed)
-testIfBoolBranches :: Test
-testIfBoolBranches = TestCase $
-  assertEqual "if true then true else false : TBool"
-    (Right TBool)
-    (run (If ETrue ETrue EFalse))
+testEvalIsZeroSuccSuccZero :: Test
+testEvalIsZeroSuccSuccZero = TestCase $
+  assertEqual "iszero (succ (succ 0)) => false" EFalse (eval (IsZero (Succ (Succ Zero))))
 
-testIfNatBranches :: Test
-testIfNatBranches = TestCase $
-  assertEqual "if false then 0 else succ 0 : TNat"
-    (Right TNat)
-    (run (If EFalse Zero (Succ Zero)))
+-- Nested expressions
+testEvalIsZeroIfExpr :: Test
+testEvalIsZeroIfExpr = TestCase $
+  assertEqual "iszero (if true then 0 else succ 0) => true"
+    ETrue
+    (eval (IsZero (If ETrue Zero (Succ Zero))))
 
-testIfCondIsZero :: Test
-testIfCondIsZero = TestCase $
-  assertEqual "if iszero 0 then 0 else succ 0 : TNat"
-    (Right TNat)
-    (run (If (IsZero Zero) Zero (Succ Zero)))
-
--- If expressions (ill-typed)
-testIfNonBoolCond :: Test
-testIfNonBoolCond = TestCase $
-  case run (If Zero ETrue EFalse) of
-    Left _  -> return ()
-    Right t -> assertFailure ("expected type error, got " ++ show t)
-
-testIfBranchMismatch :: Test
-testIfBranchMismatch = TestCase $
-  case run (If ETrue Zero EFalse) of
-    Left _  -> return ()
-    Right t -> assertFailure ("expected type error, got " ++ show t)
-
--- Succ / Pred on non-Nat (ill-typed)
-testSuccBool :: Test
-testSuccBool = TestCase $
-  case run (Succ ETrue) of
-    Left _  -> return ()
-    Right t -> assertFailure ("expected type error, got " ++ show t)
-
-testPredBool :: Test
-testPredBool = TestCase $
-  case run (Pred EFalse) of
-    Left _  -> return ()
-    Right t -> assertFailure ("expected type error, got " ++ show t)
-
--- IsZero on non-Nat (ill-typed)
-testIsZeroBool :: Test
-testIsZeroBool = TestCase $
-  case run (IsZero ETrue) of
-    Left _  -> return ()
-    Right t -> assertFailure ("expected type error, got " ++ show t)
-
--- Var
-testVarUnbound :: Test
-testVarUnbound = TestCase $
-  case run (Var "x") of
-    Left _  -> return ()
-    Right t -> assertFailure ("expected type error, got " ++ show t)
-
--- Abs (well-typed)
-testAbsIdentityBool :: Test
-testAbsIdentityBool = TestCase $
-  assertEqual "\\x:Bool. x : Bool -> Bool"
-    (Right (TBool `TArrow` TBool))
-    (run (Abs ("x", TBool) (Var "x")))
-
-testAbsIdentityNat :: Test
-testAbsIdentityNat = TestCase $
-  assertEqual "\\x:Nat. x : Nat -> Nat"
-    (Right (TNat `TArrow` TNat))
-    (run (Abs ("x", TNat) (Var "x")))
-
-testAbsConstant :: Test
-testAbsConstant = TestCase $
-  assertEqual "\\x:Bool. zero : Bool -> Nat"
-    (Right (TBool `TArrow` TNat))
-    (run (Abs ("x", TBool) Zero))
-
-testAbsNested :: Test
-testAbsNested = TestCase $
-  assertEqual "\\x:Bool. \\y:Nat. x : Bool -> Nat -> Bool"
-    (Right (TBool `TArrow` (TNat `TArrow` TBool)))
-    (run (Abs ("x", TBool) (Abs ("y", TNat) (Var "x"))))
-
--- App (well-typed)
-testAppIdentityBool :: Test
-testAppIdentityBool = TestCase $
-  assertEqual "(\\x:Bool. x) true : TBool"
-    (Right TBool)
-    (run (App (Abs ("x", TBool) (Var "x")) ETrue))
-
-testAppIdentityNat :: Test
-testAppIdentityNat = TestCase $
-  assertEqual "(\\x:Nat. x) zero : TNat"
-    (Right TNat)
-    (run (App (Abs ("x", TNat) (Var "x")) Zero))
-
-testAppReturnsBool :: Test
-testAppReturnsBool = TestCase $
-  assertEqual "(\\x:Nat. isZero x) zero : TBool"
-    (Right TBool)
-    (run (App (Abs ("x", TNat) (IsZero (Var "x"))) Zero))
-
--- App (ill-typed)
-testAppNotAFunction :: Test
-testAppNotAFunction = TestCase $
-  case run (App ETrue EFalse) of
-    Left _  -> return ()
-    Right t -> assertFailure ("expected type error, got " ++ show t)
-
-testAppArgMismatch :: Test
-testAppArgMismatch = TestCase $
-  case run (App (Abs ("x", TBool) (Var "x")) Zero) of
-    Left _  -> return ()
-    Right t -> assertFailure ("expected type error, got " ++ show t)
+testEvalSuccPredSuccZero :: Test
+testEvalSuccPredSuccZero = TestCase $
+  assertEqual "succ (pred (succ 0)) => succ 0"
+    (Succ Zero)
+    (eval (Succ (Pred (Succ Zero))))
 
 tests :: Test
 tests = TestList
-  [ TestLabel "ETrue"                testTrue
-  , TestLabel "EFalse"               testFalse
-  , TestLabel "Zero"                 testZero
-  , TestLabel "Succ Zero"            testSuccZero
-  , TestLabel "Pred (Succ Zero)"     testPredSuccZero
-  , TestLabel "Succ (Succ Zero)"     testSuccNested
-  , TestLabel "IsZero Zero"          testIsZeroZero
-  , TestLabel "IsZero (Succ Zero)"   testIsZeroSucc
-  , TestLabel "If bool branches"     testIfBoolBranches
-  , TestLabel "If nat branches"      testIfNatBranches
-  , TestLabel "If iszero cond"       testIfCondIsZero
-  , TestLabel "If non-bool cond"     testIfNonBoolCond
-  , TestLabel "If branch mismatch"   testIfBranchMismatch
-  , TestLabel "Succ Bool"            testSuccBool
-  , TestLabel "Pred Bool"            testPredBool
-  , TestLabel "IsZero Bool"          testIsZeroBool
-  , TestLabel "Var unbound"          testVarUnbound
-  , TestLabel "Abs identity Bool"    testAbsIdentityBool
-  , TestLabel "Abs identity Nat"     testAbsIdentityNat
-  , TestLabel "Abs constant"         testAbsConstant
-  , TestLabel "Abs nested"           testAbsNested
-  , TestLabel "App identity Bool"    testAppIdentityBool
-  , TestLabel "App identity Nat"     testAppIdentityNat
-  , TestLabel "App returns Bool"     testAppReturnsBool
-  , TestLabel "App not a function"   testAppNotAFunction
-  , TestLabel "App arg mismatch"     testAppArgMismatch
+  [ TestLabel "ETrue is value"           testEvalETrue
+  , TestLabel "EFalse is value"          testEvalEFalse
+  , TestLabel "Zero is value"            testEvalZero
+  , TestLabel "Succ Zero is value"       testEvalSuccZero
+  , TestLabel "If true branch"           testEvalIfTrue
+  , TestLabel "If false branch"          testEvalIfFalse
+  , TestLabel "If nested cond"           testEvalIfNestedCond
+  , TestLabel "Pred Zero"                testEvalPredZero
+  , TestLabel "Pred Succ Zero"           testEvalPredSuccZero
+  , TestLabel "Pred Succ Succ Zero"      testEvalPredSuccSuccZero
+  , TestLabel "IsZero Zero"              testEvalIsZeroZero
+  , TestLabel "IsZero Succ Zero"         testEvalIsZeroSuccZero
+  , TestLabel "IsZero Succ Succ Zero"    testEvalIsZeroSuccSuccZero
+  , TestLabel "IsZero If expr"           testEvalIsZeroIfExpr
+  , TestLabel "Succ Pred Succ Zero"      testEvalSuccPredSuccZero
   ]
 
 main :: IO ()
