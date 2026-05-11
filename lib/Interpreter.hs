@@ -2,46 +2,26 @@ module Interpreter where
 
 import AST
 
-eval :: Expr -> Expr
-eval e
- | isValue e = e
- | otherwise =
-   let e' = eval' e
-   in eval e'
+eval :: Expr -> Maybe Value
+eval ETrue  = Just VTrue
+eval EFalse = Just VFalse
+eval Zero   = Just (VNum VZero)
 
-eval' :: Expr -> Expr
-eval' e = case e of
-  (If ETrue e1 _e2) -> e1
-  (If EFalse _e1 e2) -> e2
-  (If c e1 e2) ->
-    let c' = eval' c
-    in If c' e1 e2
+eval (If c e1 e2) = case eval c of
+  Just VTrue  -> eval e1
+  Just VFalse -> eval e2
+  _           -> Nothing
 
-  (Succ e1) ->
-    let e1' = eval' e1
-    in Succ e1'
+eval (Succ e) = case eval e of
+  Just (VNum nv) -> Just (VNum (VSucc nv))
+  _              -> Nothing
 
-  (Pred Zero) -> Zero
-  (Pred (Succ e1)) | isNumericValue e1 -> e1
-  (Pred e1) ->
-    let e1' = eval' e1
-    in Pred e1'
+eval (Pred e) = case eval e of
+  Just (VNum VZero)      -> Just (VNum VZero)
+  Just (VNum (VSucc nv)) -> Just (VNum nv)
+  _                      -> Nothing
 
-  (IsZero Zero) -> ETrue
-  (IsZero (Succ e1)) | isNumericValue e1 -> EFalse
-  (IsZero e1) ->
-    let e1' = eval' e1
-    in IsZero e1'
-
-  _ -> error "impossible."
-
-
-isValue :: Expr -> Bool
-isValue ETrue = True
-isValue EFalse = True
-isValue e = isNumericValue e
-
-isNumericValue :: Expr -> Bool
-isNumericValue Zero = True
-isNumericValue (Succ e) = isNumericValue e
-isNumericValue _ = False
+eval (IsZero e) = case eval e of
+  Just (VNum VZero)    -> Just VTrue
+  Just (VNum (VSucc _)) -> Just VFalse
+  _                     -> Nothing

@@ -8,3 +8,9 @@ data Expr = ETrue
           | Pred Expr
           | IsZero Expr
      deriving (Eq, Show)
+
+data NumericValue = VZero | VSucc NumericValue
+     deriving (Eq, Show)
+
+data Value = VTrue | VFalse | VNum NumericValue
+     deriving (Eq, Show)
